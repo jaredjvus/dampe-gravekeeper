@@ -3409,8 +3409,8 @@ body.dm-mode .dm-hide { display: none; }
     <div class="titlebar">
       <span>Dwarf</span>
       <span id="title-classes">Level Up to assign his first class</span>
-      <span>Background · TBD</span>
-      <span>Alignment · TBD</span>
+      <span>Background · Acolyte</span>
+      <span>Alignment · Lawful Good</span>
     </div>
   </header>
 
@@ -3812,7 +3812,7 @@ body.dm-mode .dm-hide { display: none; }
         <div class="collapsible-body">
         <ul>
           <li><strong>Name</strong><br>Dampe</li>
-          <li><strong>Species</strong><br>Dwarf</li>
+          <li><strong>Species</strong><br>Dwarf (Hill Dwarf lineage)</li>
           <li><strong>Class</strong><br>Cleric — Grave Domain</li>
           <li><strong>Pronouns</strong><br>he/him</li>
           <li><strong>Appearance</strong><br>TBD</li>
@@ -3825,8 +3825,8 @@ body.dm-mode .dm-hide { display: none; }
         </summary>
         <div class="collapsible-body">
         <ul>
-          <li><strong>Background</strong><br>TBD</li>
-          <li><strong>Alignment</strong><br>TBD</li>
+          <li><strong>Background</strong><br>Acolyte — trained in Insight and Religion, a life spent in service before the dead ever called to him.</li>
+          <li><strong>Alignment</strong><br>Lawful Good</li>
           <li><strong>Personality</strong><br>TBD</li>
           <li><strong>Bonds &amp; Ideals</strong><br>TBD</li>
         </ul>
@@ -4141,8 +4141,8 @@ body.dm-mode .dm-hide { display: none; }
 // Pre-bonus defaults are an even 8s — user adjusts via the stat inputs.
 //   PB cost: 0 each = 0 total. Spend all 27 points to set scores up to a max of 15.
 const BASE_STATS_DEFAULT = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
-// Background ability bonuses: TBD (set once a background is chosen).
-const BG_BONUS = {}; // Dampe: background ability bonuses set once Michael picks a background
+// Background ability bonuses: Acolyte (+2 Wisdom, +1 Intelligence).
+const BG_BONUS = { wis: 2, int: 1 }; // Dampe: Acolyte background (+2 Wisdom, +1 Intelligence)
 
 // Per-level data is populated via the Level Up modal (Phase 2) as Dampe chooses
 // her class for each level. Each entry: { class: 'artificer' | 'rogue', subclass: ..., classGain: ..., asi: {...} }.
@@ -5021,7 +5021,13 @@ const DEFAULT_STATE = {
   magicItems: [],
   // GEAR — structured inventory (drives AC, attacks, saves, etc.)
   gear: [
-    { id: 'dampe-shovel', name: 'Shovel', type: 'weapon', equipped: true, weight: 5, damage: '1d6', damageType: 'bludgeoning', weaponCategory: 'simple-melee', properties: 'Versatile (1d8), Improvised', mastery: 'Sap', ability: 'str', rarity: 'Mundane', notes: "A gravedigger's spade — equal parts tool and bludgeon." }
+    { id: 'dampe-chainmail', name: 'Chain Mail', type: 'armor', equipped: true, weight: 55, armorBase: 16, armorType: 'heavy', stealthDisadv: true, strReq: 13, rarity: 'Mundane' },
+    { id: 'dampe-shield', name: 'Shield', type: 'shield', equipped: true, weight: 6, acBonus: 2, rarity: 'Mundane' },
+    { id: 'dampe-battleaxe', name: 'Battleaxe', type: 'weapon', equipped: true, weight: 4, damage: '1d8', damageType: 'slashing', weaponCategory: 'martial-melee', properties: 'Versatile (1d10)', mastery: 'Topple', ability: 'str', rarity: 'Mundane' },
+    { id: 'dampe-shovel', name: 'Shovel', type: 'weapon', equipped: false, weight: 5, damage: '1d6', damageType: 'bludgeoning', weaponCategory: 'simple-melee', properties: 'Versatile (1d8), Improvised', mastery: 'Sap', ability: 'str', rarity: 'Mundane', notes: "A gravedigger's spade — equal parts tool and bludgeon." },
+    { id: 'dampe-holy-relics', name: 'Holy Relics', type: 'misc', weight: 3, notes: "Holy symbol and small reliquary of his god — spellcasting focus for Cleric spells." },
+    { id: 'dampe-smiths-tools', name: "Smith's Tools", type: 'misc', weight: 8, notes: "Hammer, tongs, and file for metalwork." },
+    { id: 'dampe-supplies', name: 'General Supplies', type: 'misc', weight: 10, notes: "Backpack, bedroll, rations, waterskin, rope, and other adventuring sundries." }
   ]
 };
 
