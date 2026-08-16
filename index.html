@@ -2718,6 +2718,18 @@ body.dm-mode .resource-pips .pip { pointer-events: none; opacity: 0.6; cursor: d
   letter-spacing: 0.1em;
 }
 .gear-row .gear-actions button:hover { background: rgba(74, 138, 115, 0.15); border-color: var(--gold); }
+.gear-row .gear-actions select.gear-give-select {
+  background: transparent;
+  border: 1px solid var(--gold-tarnish);
+  color: var(--gold);
+  padding: 0.25rem 0.4rem;
+  border-radius: 3px;
+  cursor: pointer;
+  font-family: 'Cinzel', serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+}
+.gear-row .gear-actions select.gear-give-select:hover { border-color: var(--gold); }
 .gear-row .gear-charges { display: flex; gap: 0.2rem; margin-top: 0.2rem; }
 .gear-row .gear-charges-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.2rem; flex-wrap: wrap; }
 .gear-row .gear-charge-btn {
@@ -5108,6 +5120,48 @@ const ROW_ID = '6976359e-5cbb-4629-b2ff-ec7bcf5a4c5d';
 const SB_REST = `https://${SUPABASE_PROJECT}.supabase.co/rest/v1/character_sheets`;
 const SB_AUTH = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
 
+// ============================================================
+// ITEM TRANSFERS (cross-character gear gifting)
+// ============================================================
+// Shared table across all 4 party sheets. Same project, same anon key —
+// RLS is disabled on item_transfers so any sheet can post/read/claim.
+const SB_REST_TRANSFERS = `https://${SUPABASE_PROJECT}.supabase.co/rest/v1/item_transfers`;
+const MY_NAME = 'Dampe';
+const PARTY_ROSTER = [
+  { name: 'Caelen',  rowId: 'c9dbc72f-beed-4c2b-8d67-03dce25b0f7a' },
+  { name: 'Rivet',   rowId: 'dcb7e8f3-78c1-425e-bdaa-b4f08d416053' },
+  { name: 'Haldeyr', rowId: '2f4ce1a7-0be9-4830-acdb-1cfa0765cb98' }
+];
+
+// POST a new transfer row: gifts `item` from this character to `toRowId`.
+async function postItemTransfer(toRowId, item) {
+  const r = await fetch(SB_REST_TRANSFERS, {
+    method: 'POST',
+    headers: { ...SB_AUTH, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ from_row_id: ROW_ID, from_name: MY_NAME, to_row_id: toRowId, item })
+  });
+  if (!r.ok) throw new Error(`transfer post ${r.status}: ${await r.text()}`);
+  const rows = await r.json();
+  return rows[0];
+}
+
+// GET all unclaimed transfers addressed to this character.
+async function fetchPendingTransfers() {
+  const r = await fetch(`${SB_REST_TRANSFERS}?to_row_id=eq.${ROW_ID}&claimed_at=is.null`, { headers: SB_AUTH });
+  if (!r.ok) throw new Error(`transfer fetch ${r.status}`);
+  return await r.json();
+}
+
+// PATCH a transfer's claimed_at so it stops showing up as pending.
+async function claimTransfer(transferId) {
+  const r = await fetch(`${SB_REST_TRANSFERS}?id=eq.${transferId}`, {
+    method: 'PATCH',
+    headers: { ...SB_AUTH, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ claimed_at: new Date().toISOString() })
+  });
+  if (!r.ok) throw new Error(`transfer claim ${r.status}: ${await r.text()}`);
+}
+
 // DM view: read-only, polls the cloud every 5s. Activated with ?view=dm.
 // IS_DM is hoisted near the top of the script (above loadState/migration).
 // Re-apply dm-mode class here in case <body> wasn't ready when the early line ran.
@@ -7114,6 +7168,15 @@ function renderGear() {
     const attunePill = g.requiresAttunement
       ? `<button class="gear-toggle attune ${g.attuned ? 'on' : ''}" title="Attune (3 max — magic effects only apply when attuned)">${g.attuned ? '✦ Attuned' : 'Attune'}</button>`
       : '';
+    // Give picker — lets Dampe hand this item to another party member. Read-only
+    // DM view never shows this (nothing should leave a character's sheet from
+    // the DM screen).
+    const givePicker = !IS_DM
+      ? `<select class="gear-give-select" title="Give this item to another party member">
+          <option value="">Give →</option>
+          ${PARTY_ROSTER.map(p => `<option value="${p.rowId}">${p.name}</option>`).join('')}
+        </select>`
+      : '';
     row.innerHTML = `
       <div class="gear-toggles">${equipPill}${attunePill}</div>
       <div class="gear-main">
@@ -7124,6 +7187,7 @@ function renderGear() {
         ${g.notes ? `<div class="gear-meta" style="font-style:italic;">${g.notes}</div>` : ''}
       </div>
       <div class="gear-actions">
+        ${givePicker}
         <button class="gear-edit-btn">Edit</button>
         <button class="gear-del-btn">Delete</button>
       </div>
@@ -7169,6 +7233,18 @@ function renderGear() {
       saveState();
       render();
     });
+    const giveSelect = row.querySelector('.gear-give-select');
+    if (giveSelect) giveSelect.addEventListener('change', () => {
+      const toRowId = giveSelect.value;
+      giveSelect.value = ''; // reset immediately so it never looks "stuck" mid-pick
+      if (!toRowId) return;
+      const target = PARTY_ROSTER.find(p => p.rowId === toRowId);
+      if (!target) return;
+      showConfirm(`Give "${g.name}" to ${target.name}?`,
+        `<p>This sends ${g.quantity > 1 ? 'one' : 'the item'} to ${target.name}'s sheet. They'll see it waiting the next time they load it.</p>`,
+        () => giveGearItem(g, target),
+        { okLabel: 'Give It' });
+    });
     list.appendChild(row);
   }
   // Attunement counter in card header
@@ -7178,6 +7254,27 @@ function renderGear() {
     counter.textContent = `Attuned: ${attCount} / 3`;
     counter.style.color = attCount >= 3 ? 'var(--silver-crack)' : 'var(--parchment-aged)';
   }
+}
+
+// Give item `g` to `target` ({ name, rowId }) via the shared item_transfers
+// table. Posts the transfer FIRST — only mutates local gear once the remote
+// insert is confirmed, so a failed/offline transfer never loses the item.
+async function giveGearItem(g, target) {
+  const payloadItem = { ...g, quantity: 1, equipped: false, attuned: false };
+  try {
+    await postItemTransfer(target.rowId, payloadItem);
+  } catch (e) {
+    console.error('item transfer failed', e);
+    alert(`Couldn't send "${g.name}" to ${target.name} — nothing was removed. (${e.message})`);
+    return;
+  }
+  if (g.quantity && g.quantity > 1) {
+    g.quantity -= 1;
+  } else {
+    state.gear = (state.gear || []).filter(x => x.id !== g.id);
+  }
+  saveState();
+  render();
 }
 
 // Currently-editing gear id (null = adding new)
@@ -9545,7 +9642,51 @@ render();
     setLoadedFrom(hasLocal ? 'local' : 'defaults');
     setCloudStatus('error', 'Cloud: offline');
   }
+  // Check the shared item_transfers inbox once per load, after the normal
+  // state sync above has settled. Never runs in DM view (read-only, and
+  // nothing should be "accepted" onto the DM screen).
+  if (!IS_DM) {
+    try { await checkPendingTransfers(); } catch (e) { console.error('transfer inbox check failed', e); }
+  }
 })();
+
+// ============================================================
+// ITEM TRANSFER INBOX
+// ============================================================
+// Looks for gear other party members have sent to this character and, if
+// any are waiting, offers to accept them all in one shot.
+async function checkPendingTransfers() {
+  const pending = await fetchPendingTransfers();
+  if (!pending || pending.length === 0) return;
+  const body = `
+    <p>Waiting for Dampe:</p>
+    <ul style="margin:0.5rem 0 0; padding-left:1.2rem;">
+      ${pending.map(t => `<li>🎁 <strong>${(t.item && t.item.name) || 'Unknown item'}</strong> from ${t.from_name}</li>`).join('')}
+    </ul>
+  `;
+  showConfirm(`${pending.length} gift${pending.length > 1 ? 's' : ''} waiting`, body, () => {
+    acceptAllTransfers(pending);
+  }, { okLabel: 'Accept All' });
+}
+
+// Adds each transfer's item to state.gear (with a fresh id so it can't
+// collide with existing gear) and marks the transfer claimed. Failures on
+// an individual transfer are logged and skipped rather than aborting the
+// whole batch — a retry is just loading the sheet again.
+async function acceptAllTransfers(pending) {
+  state.gear = state.gear || [];
+  for (const t of pending) {
+    try {
+      const item = { ...t.item, id: 'gear-' + Date.now() + '-' + Math.floor(Math.random() * 9999) };
+      state.gear.push(item);
+      await claimTransfer(t.id);
+    } catch (e) {
+      console.error('accept transfer failed', e, t);
+    }
+  }
+  saveState();
+  render();
+}
 
 // ============================================================
 // DM POLLING
@@ -9571,6 +9712,18 @@ if (IS_DM) {
       setCloudStatus('error', 'Cloud: offline');
     }
   }, 5000);
+}
+
+// ============================================================
+// HEARTBEAT — keep Supabase project alive
+// ============================================================
+// Free-tier projects pause after 7 days of inactivity. A lightweight read
+// every 20 minutes while the page is visible prevents that.
+if (!IS_DM) {
+  setInterval(async () => {
+    if (document.visibilityState === 'hidden') return;
+    try { await fetchRemote(); } catch (e) {}
+  }, 20 * 60 * 1000);
 }
 
 // ============================================================
